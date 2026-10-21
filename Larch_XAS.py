@@ -11,6 +11,7 @@ import time
 import numpy as np
 from pathlib import Path
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
 print('Import xraydb package...')
 from xraydb import guess_edge, xray_edge
 print('Import larch package...')
@@ -43,7 +44,7 @@ True for transmission scans; False for fluorescence scans
 """
 FILE_TYPE = '.txt'   # <------------------------------------------------------------------------------------- data type
 TRANSMISSION_MODE = 'Auto'
-INPUT_PATH = r"G:\Other computers\我的 筆記型電腦 MSI\Research data\SSID\202506\20250623 BMM AE\data\b65-06 CrCuNiCr\WAXS XANES-Cr-AE continuous\Plot"    # <----------------------- Data folder input
+INPUT_PATH = r"G:\Other computers\我的 筆記型電腦 MSI\Research data\SSID\202603\20260323 BMM HW CrCuNiCr\data\Cu\Output_files"    # <----------------------- Data folder input
 OUTPUT_PATH = Path(f'{INPUT_PATH}\Output_files')
 
 # Merged Constant
@@ -57,12 +58,12 @@ SHOW_DATA_INFORMATION = False                      # List athena parameters, suc
 You could set FILE_INDEX = 0, SAMPLE_LIST = [], STANDARD_LIST = [], 
 SAMPLE_LABEL = [], ENERGY_RANGE = () as a default for your first try.
 """
-CONFIG_FILE = r"G:\Other computers\我的 筆記型電腦 MSI\Research data\SSID\202506\20250623 BMM AE\data\b65-06 CrCuNiCr\WAXS XANES-Cr-AE continuous\Plot\Cr_b65-06-CrCuNiCr.ini"   # <-------------------- .ini setting for plotting or leave it blank for data preprocessing
+CONFIG_FILE = r"G:\Other computers\我的 筆記型電腦 MSI\Research data\SSID\202603\20260323 BMM HW CrCuNiCr\data\Cu\Output_files\Cu-HW-CrCuNiCr-C05.ini"   # <-------------------- .ini setting for plotting or leave it blank for data preprocessing
 IF_SAVE = True  # Save the plot or not, so you can set IF_SAVE=False if you don't want to save the plot, including
                 # the merged scan images from every FILE_TYPE branch. Only the .png output is affected; the .prj files
                 # are still written and IF_DELETE_SINGLE_PRJ still removes the intermediate ones.
 
-config = configparser.ConfigParser()
+config = configparser.ConfigParser(interpolation=None)    # No interpolation, so % can be used in labels
 if Path(CONFIG_FILE).is_file():
     config.read(CONFIG_FILE, encoding="utf8")
     is_ini = True
@@ -93,8 +94,8 @@ ENERGY_INTERVAL = eval(config['format'].get('energy_interval', '0').strip() or '
 OUTPUT_FILENAME = eval(config['format']['output_filename']) if is_ini else "Default"
 FONT_SCALE = eval(config['format'].get('font_scale', '1').strip() or '1') if is_ini else 1     # 1 for default, e.g. 1.5 for an inset figure
 NUM_COLUMN = 1
-LEGEND_LOCATION = 'upper left'   # Legend position in the .txt plot: 'best', 'upper left', 'center right', etc.
-DETECTOR_INDEX_HEAD, DETECTOR_INDEX_TAIL = 7, 14    # 2024 cycle 3 updated the number of detectors from 4 to 7
+LEGEND_LOCATION = 'lower right'   # Legend position in the .txt plot: 'best', 'upper left', 'center right', etc.
+DETECTOR_INDEX_HEAD, DETECTOR_INDEX_TAIL = 7, 11    # 2024 cycle 3 updated the number of detectors from 4 to 7
 ADD_REFERENCE = True # Add a reference prj file for each sample, so you can set add_reference=False if you don't want to have it
 IF_DELETE_SINGLE_PRJ = True  # Delete single prj files after merging, so you can set IF_DELETE_SIGNLE_PRJ=False if you want to keep them
 
@@ -263,6 +264,10 @@ def plot_xas(files):
     if SAMPLE_LABEL is not None:
         plt.legend(loc=LEGEND_LOCATION, framealpha=1, frameon=False, fontsize=14 * FONT_SCALE, ncol=NUM_COLUMN, reverse=True)
     plt.tight_layout()
+    if not ENERGY_INTERVAL:     # Auto energy interval: fit as many ticks as the label width allows at this font size
+        axes_width_pt = ax1.get_position().width * f1.get_figwidth() * 72
+        label_width_pt = (len(str(int(ax1.get_xlim()[1]))) * 0.6 + 1.5) * 14 * FONT_SCALE   # Digits plus a gap
+        ax1.xaxis.set_major_locator(MaxNLocator(nbins=max(2, int(axes_width_pt // label_width_pt)), steps=[1, 2, 2.5, 5, 10]))
     if IF_SAVE:
         plt.yticks([])  # Disable ticks
         config_file_location = Path(CONFIG_FILE).parent
