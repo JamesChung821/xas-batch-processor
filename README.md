@@ -19,6 +19,14 @@ The script `Larch_XAS.py` runs one of three workflows, selected by the `FILE_TYP
 | `.prj` | BMM fluorescence scans | **Merge & calibrate Athena projects.** Reads existing `.prj` files, merges the scans within each project, tags each merge with its element/edge (via `find_e0` and `guess_edge`), collects the merges into `Created_group.prj`, and then energy-calibrates. |
 | `.txt` | Normalized data exported from Athena | **Plot XANES.** Reads a normalized μ(E) table and produces a stacked, publication-quality comparison plot, styled through a `.ini` config file. |
 
+### Example output
+
+Cu K-edge XANES plotted with the `.txt` workflow: the sample scans (solid lines) are compared against Cu, Cu₂O, and CuO standards (dashed lines, set by `standard_list` in the `.ini`).
+
+<p align="center">
+  <img src="docs/images/cu_k_edge_xanes_example.png" alt="Cu K-edge XANES of samples compared with Cu, Cu2O and CuO standards" width="420">
+</p>
+
 ### Energy calibration
 
 For every group whose label contains `foil` or `reference`, the script compares the measured E0 (`find_e0`) with the tabulated edge energy (`xraydb.xray_edge`) and applies the resulting shift to the matching sample scans. The calibrated dataset is saved as `Created_group_with_calibration.prj`. A warning is printed when the shift exceeds 3 eV — inspect those manually in Athena.
