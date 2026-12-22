@@ -26,6 +26,7 @@ import configparser
 import matplotlib
 import re
 from colorama import Fore, Back, Style, init
+init()  # Enable colored warnings in the Windows terminal
 print("Before, Backend used by matplotlib is: ", matplotlib.get_backend())
 matplotlib.rcParams['backend'] = 'wxAgg'
 print("After, Backend used by matplotlib is: ", matplotlib.get_backend())
@@ -42,9 +43,9 @@ TRANSMISSION_MODE instructions:
 Otherwise True or False to decide what type of data you want to export (transmission or fluorescence scans)
 True for transmission scans; False for fluorescence scans
 """
-FILE_TYPE = '.txt'   # <------------------------------------------------------------------------------------- data type
+FILE_TYPE = ''   # <------------------------------------------------------------------------------------- data type
 TRANSMISSION_MODE = 'Auto'
-INPUT_PATH = r"G:\Other computers\我的 筆記型電腦 MSI\Research data\SSID\202603\20260323 BMM HW CrCuNiCr\data\Cu\Output_files"    # <----------------------- Data folder input
+INPUT_PATH = r"G:\Other computers\我的 筆記型電腦 MSI\Research data\SSID\202206\20220610 BMM\test"    # <----------------------- Data folder input
 OUTPUT_PATH = Path(f'{INPUT_PATH}\Output_files')
 
 # Merged Constant
@@ -58,7 +59,7 @@ SHOW_DATA_INFORMATION = False                      # List athena parameters, suc
 You could set FILE_INDEX = 0, SAMPLE_LIST = [], STANDARD_LIST = [], 
 SAMPLE_LABEL = [], ENERGY_RANGE = () as a default for your first try.
 """
-CONFIG_FILE = r"G:\Other computers\我的 筆記型電腦 MSI\Research data\SSID\202603\20260323 BMM HW CrCuNiCr\data\Cu\Output_files\Cu-HW-CrCuNiCr-C05.ini"   # <-------------------- .ini setting for plotting or leave it blank for data preprocessing
+CONFIG_FILE = r"G:\Other computers\我的 筆記型電腦 MSI\Research data\SSID\202603\20260323 BMM HW CrCuNiCr\data\Ni\Output_files\Ni-HW-CrCuNiCr-x30.ini"   # <-------------------- .ini setting for plotting or leave it blank for data preprocessing
 IF_SAVE = True  # Save the plot or not, so you can set IF_SAVE=False if you don't want to save the plot, including
                 # the merged scan images from every FILE_TYPE branch. Only the .png output is affected; the .prj files
                 # are still written and IF_DELETE_SINGLE_PRJ still removes the intermediate ones.
@@ -95,8 +96,9 @@ OUTPUT_FILENAME = eval(config['format']['output_filename']) if is_ini else "Defa
 FONT_SCALE = eval(config['format'].get('font_scale', '1').strip() or '1') if is_ini else 1     # 1 for default, e.g. 1.5 for an inset figure
 NUM_COLUMN = 1
 LEGEND_LOCATION = 'lower right'   # Legend position in the .txt plot: 'best', 'upper left', 'center right', etc.
-DETECTOR_INDEX_HEAD, DETECTOR_INDEX_TAIL = 7, 11    # 2024 cycle 3 updated the number of detectors from 4 to 7
-ADD_REFERENCE = True # Add a reference prj file for each sample, so you can set add_reference=False if you don't want to have it
+DETECTOR_INDEX_HEAD, DETECTOR_INDEX_TAIL = 'Auto', 'Auto'    # 'Auto' finds the detector columns (e.g. Ni1-Ni8, Mn1-Mn4) after Ir in each file,
+                                                             # or the first and last detector 'Column.N' in the raw file header, both included (e.g. 8, 12)
+ADD_REFERENCE = False # Add a reference prj file for each sample, so you can set add_reference=False if you don't want to have it
 IF_DELETE_SINGLE_PRJ = True  # Delete single prj files after merging, so you can set IF_DELETE_SIGNLE_PRJ=False if you want to keep them
 
 def main():
@@ -451,27 +453,18 @@ def create_transmission_prj(files, add_reference=True):
                             scan_dictionary[f'{sample_name}_energy_mu'].append(
                                 np.log(scan.i0 / scan.it))  # <------------------------------------------- Transmission
                         else:
-                            print('Detectors:')
-                            fluorescence_total_counts = 0
-                            for if_index in range(DETECTOR_INDEX_HEAD, DETECTOR_INDEX_TAIL):   # 2024 cycle 3 updated number of detectors from 4 to 7
-                                fluorescence_detector = scan.array_labels[if_index]
-                                print(fluorescence_detector)
-                                fluorescence_counts = getattr(scan, fluorescence_detector)
-                                fluorescence_total_counts += fluorescence_counts
+                            fluorescence_total_counts = sum_fluorescence_detectors(scan)     # Sum of all detectors, see DETECTOR_INDEX_HEAD
                             scan_dictionary[f'{sample_name}_energy_mu'].append(
                                 fluorescence_total_counts / scan.i0)  # <--------------------------------- Fluorescence
                     else:       # User may want to decide which data type they want to export
-                        if TRANSMISSION_MODE:
+                        if 'ref' in scanname.lower():       # Pure reference scan is always It/Ir in either mode
+                            scan_dictionary[f'{sample_name}_energy_mu'].append(
+                                np.log(scan.it / scan.ir))  # <------------------------------------------- Reference
+                        elif TRANSMISSION_MODE:
                             scan_dictionary[f'{sample_name}_energy_mu'].append(
                                 np.log(scan.i0 / scan.it))  # <------------------------------------------- Transmission
                         else:
-                            print('Detectors:')
-                            fluorescence_total_counts = 0
-                            for if_index in range(DETECTOR_INDEX_HEAD, DETECTOR_INDEX_TAIL):   # 2024 cycle 3 updated number of detectors from 4 to 7
-                                fluorescence_detector = scan.array_labels[if_index]
-                                print(fluorescence_detector)
-                                fluorescence_counts = getattr(scan, fluorescence_detector)
-                                fluorescence_total_counts += fluorescence_counts
+                            fluorescence_total_counts = sum_fluorescence_detectors(scan)     # Sum of all detectors, see DETECTOR_INDEX_HEAD
                             scan_dictionary[f'{sample_name}_energy_mu'].append(
                                 fluorescence_total_counts / scan.i0)  # <--------------------------------- Fluorescence
                     print('')
@@ -567,7 +560,7 @@ def create_transmission_prj_group(new_merge_project):
             except Exception as e:
                 # Handle the exception and print an error message with color, Style.RESET_ALL to reset the color
                 print("\n==============================")
-                print(f"{Back.BLUE}Failed to add group {group} \n with sample {sample_name}: {e}")
+                print(f"{Back.BLUE}Failed to add group {group} \n with sample {sample_name}: {e}{Style.RESET_ALL}")
                 print("------------------------------")
                 # Continue with the rest of your code
 
@@ -604,7 +597,7 @@ def calibrate_energy(files):
                 print(name, data)
                 print('e0:', e0)
                 print(f'{data.atsym} energy edge:', data.xrayedge)
-                if 'foil' in data.label or 'reference' in data.label:    # <------------------------- reference keyword
+                if is_reference(data.label):    # <------------------------------------------------- reference keyword
                     data.energyshift = data.xrayedge - data.e0
                     print('Energy shift:', data.energyshift)
                 data_list.append(data)
@@ -629,10 +622,7 @@ def calibrate_energy(files):
     print("------------------------------")
     for index, data in enumerate(data_list):
         sample_name = data.label
-        if 'foil' in sample_name:
-            reference_energy_shift_dictionary[sample_name] = data.energyshift
-            print(index, sample_name)
-        elif 'reference' in sample_name:
+        if is_reference(sample_name):
             reference_energy_shift_dictionary[sample_name] = data.energyshift
             print(index, sample_name)
 
@@ -660,9 +650,14 @@ def calibrate_energy(files):
                 print('Energy E0 after:', find_e0(data.energy, mu=data.mu, group=data))
                 reference_checklist.append(reference_name)
                 if np.abs(energy_shift) > 3:
-                    print('WARNING: Energy shift is too large, please check the reference. '
-                                          'Otherwise, please use Created_group.prj to do the calibration manually.')
+                    print(f'{Fore.YELLOW}{Style.BRIGHT}WARNING: Energy shift is too large, please check the reference. '
+                          f'Otherwise, please use Created_group.prj to do the calibration manually.{Style.RESET_ALL}')
                 print('')
+                break   # One reference per sample, so the shift is never applied twice
+        else:
+            print(f'{Fore.YELLOW}{Style.BRIGHT}WARNING: No matched reference for {data.label}, '
+                  f'so its energy is not calibrated.{Style.RESET_ALL}')
+            print('')
 
         # Replace special characters because they might cause error
         filename = f'{data.label}'.replace('-', '_').replace('(', '').replace(')', '').replace('.', 'p')
@@ -672,6 +667,56 @@ def calibrate_energy(files):
     print('=================================================================================')
     print(f'Save merge project into ---> Created_group_with_calibration.prj')
     print('=================================================================================')
+
+
+def find_detectors(scan):
+    """
+    Find the fluorescence detector columns in a raw scan, so the number of detectors
+    does not need to be counted by hand for each beamtime.
+    :param scan: group, a raw scan read by read_ascii
+    :return: list, labels of the fluorescence detector columns, such as ['ni1', 'ni2', 'ni3', 'ni4', 'ni8']
+    """
+    labels = scan.array_labels      # Lowercase column names from the header, e.g. energy ... i0 it ir ni1 ni2
+    if DETECTOR_INDEX_HEAD == 'Auto':
+        # Detector columns come after Ir and are named element + channel, such as ni1 or mn4
+        start = labels.index('ir') + 1 if 'ir' in labels else 0
+        # Searching only after Ir keeps i0, which is also letters + digits, from being taken as a detector
+        return [label for label in labels[start:] if re.fullmatch(r'[a-z]{1,2}\d+', label)]
+    # Manual mode: DETECTOR_INDEX_HEAD and DETECTOR_INDEX_TAIL are the first and last 'Column.N' in the header,
+    # both included. Column.N is 1-based and array_labels is 0-based, so the slice starts at HEAD - 1
+    # A slice never fails past the last column, so check the range by hand to catch a typo
+    first_detector_column = labels.index('ir') + 2 if 'ir' in labels else 1     # Column.N right after Ir
+    if not first_detector_column <= DETECTOR_INDEX_HEAD <= DETECTOR_INDEX_TAIL <= len(labels):
+        columns = '\n'.join(f'  Column.{n}: {label}' for n, label in enumerate(labels, 1))
+        raise ValueError(f'DETECTOR_INDEX_HEAD, DETECTOR_INDEX_TAIL = {DETECTOR_INDEX_HEAD}, {DETECTOR_INDEX_TAIL} '
+                         f'does not fit {Path(scan.filename).name}. The detectors must be between '
+                         f'Column.{first_detector_column} and Column.{len(labels)}, '
+                         f"or set them to 'Auto'. Columns in this file:\n{columns}")
+    return labels[DETECTOR_INDEX_HEAD - 1: DETECTOR_INDEX_TAIL]
+
+
+def sum_fluorescence_detectors(scan):
+    """
+    Add up the counts of every fluorescence detector in a raw scan. Divide the result by I0 for mu(E).
+    :param scan: group, a raw scan read by read_ascii
+    :return: array, total fluorescence counts of all detectors
+    """
+    detectors = find_detectors(scan)
+    if len(detectors) == 0:     # e.g. a pure reference file read in fluorescence mode
+        raise ValueError(f'No fluorescence detector columns found in {scan.filename}: {scan.array_labels}')
+    print('Detectors:', ', '.join(detectors))      # Show which detectors were used, so the selection can be checked
+    return sum(getattr(scan, detector) for detector in detectors)   # Element-wise sum of the detector arrays
+
+
+def is_reference(label):
+    """
+    :param label: string, group label in the created prj
+    :return: bool, True if the group is a reference used for the energy shift
+    """
+    if 'foil' in label or 'reference' in label:     # Reference extracted from It/Ir in the same file (ADD_REFERENCE)
+        return True
+    # A separate reference file, such as ref_CrCuNiCr_HW_C01_1.001 for CrCuNiCr_HW_C01_1.001
+    return not ADD_REFERENCE and label.lower().startswith('ref')
 
 
 def show_data_information(group):
